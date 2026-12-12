@@ -199,7 +199,7 @@ export default function Landing({ navigate }) {
           {/* Left Column */}
           <div>
             <div className="inline-block bg-[#174f43] text-white text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 mb-6">
-              AUTONOMOUS REVENUE RECOVERY
+              WHAT IS RETREK ?
             </div>
             <h1 className="text-[2.5rem] sm:text-[3rem] lg:text-[3.5rem] font-medium tracking-tighter text-[#0f172a] leading-[0.9] -ml-1">
               The bank
