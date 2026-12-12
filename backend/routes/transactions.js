@@ -105,6 +105,57 @@ router.post("/seed", async (req, res) => {
   }
 });
 
+router.post("/refresh", async (req, res) => {
+  try {
+    const dataPath = path.join(__dirname, "../data/batch_transactions.json");
+    const seedData = fs.existsSync(dataPath) ? JSON.parse(fs.readFileSync(dataPath, "utf-8")) : [];
+
+    const seedRows = seedData.map((tx) => ({
+      id: tx.id,
+      amount: tx.amount,
+      decline_code: tx.decline_code,
+      retry_count: tx.retry_count || 0,
+      past_success_count: tx.past_success_count || 0,
+      status: "FAILED",
+      customer_name: tx.customer_name || "Customer",
+      scenario_type: tx.scenario_type || "payment_degradation",
+    }));
+
+    if (seedRows.length > 0) {
+      const { error: seedError } = await supabase.from("transactions").upsert(seedRows);
+      if (seedError) throw new Error(`Failed to restore demo data: ${seedError.message}`);
+    }
+
+    const seedIds = new Set(seedRows.map((r) => r.id));
+    const { data: existing, error: fetchError } = await supabase.from("transactions").select("id");
+    if (fetchError) throw new Error(fetchError.message);
+
+    const allIds = (existing || []).map((r) => r.id);
+    const otherIds = allIds.filter((id) => !seedIds.has(id));
+
+    if (otherIds.length > 0) {
+      const { error: resetError } = await supabase
+        .from("transactions")
+        .update({ status: "FAILED" })
+        .in("id", otherIds);
+      if (resetError) throw new Error(`Failed to reset transactions: ${resetError.message}`);
+    }
+
+    if (allIds.length > 0) {
+      const { error: auditError } = await supabase.from("audit_logs").delete().in("transaction_id", allIds);
+      if (auditError) throw new Error(`Failed to clear audit logs: ${auditError.message}`);
+    }
+
+    res.json({
+      success: true,
+      message: `Reset ${allIds.length} transactions to FAILED. Ready for AI re-run.`,
+      data: { ids: allIds },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, error: error.message });
+  }
+});
+
 // POST /api/transactions/ingest — Ingest a single failed payment payload
 router.post("/ingest", async (req, res) => {
   try {

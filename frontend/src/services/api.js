@@ -130,6 +130,10 @@ export const api = {
     return request(`/transactions/${id}/process`, { method: 'POST' });
   },
 
+  async refreshTransactions() {
+    return request('/transactions/refresh', { method: 'POST' });
+  },
+
   async batchProcessTransactions() {
     return request('/transactions/batch-process', { method: 'POST' });
   },

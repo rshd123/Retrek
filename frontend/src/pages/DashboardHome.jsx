@@ -19,7 +19,26 @@ export default function DashboardHome({ navigate }) {
   const [approvals, setApprovals] = useState([]);
   const [scenarioData, setScenarioData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [resetting, setResetting] = useState(false);
+  const [resetNote, setResetNote] = useState(null);
   const refetchKey = useRefetchKey();
+
+  const handleReset = async () => {
+    if (resetting) return;
+    if (!window.confirm('Reset all transactions to FAILED and clear their audit logs?')) return;
+
+    setResetNote(null);
+    setResetting(true);
+    try {
+      const res = await api.refreshTransactions();
+      const count = res.data?.ids?.length || 0;
+      setResetNote({ type: 'success', text: `Demo data reset: ${count} transactions back to FAILED.` });
+    } catch (err) {
+      setResetNote({ type: 'error', text: `Reset failed: ${err.message}` });
+    } finally {
+      setResetting(false);
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -72,7 +91,22 @@ export default function DashboardHome({ navigate }) {
           <h2 className="view-title">Dashboard Overview</h2>
           <p className="view-subtitle">Welcome to Retrek — your autonomous payment recovery command center</p>
         </div>
+        <button
+          type="button"
+          className="btn btn-primary rerun-btn"
+          onClick={handleReset}
+          disabled={resetting}
+          title="Reset all transactions to FAILED and clear audit logs"
+        >
+          {resetting ? 'Resetting…' : '↻ Reset Demo Data'}
+        </button>
       </div>
+
+      {resetNote && (
+        <div className={`dash-alert ${resetNote.type === 'success' ? 'dash-alert-success' : 'dash-alert-error'}`}>
+          {resetNote.text}
+        </div>
+      )}
 
       <div className="metrics-grid">
         <div className="metric-card metric-card-highlight">
