@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { useRefetchKey } from '../context/RealtimeContext';
 import ScenarioBadge from '../components/ScenarioBadge';
+import RecoveryFunnel from '../components/RecoveryFunnel';
 
 export default function ROIMetrics() {
   const [roi, setRoi] = useState(null);
@@ -100,7 +101,7 @@ export default function ROIMetrics() {
         <div className="metric-card">
           <span className="metric-label">Recovery Rate</span>
           <span className="metric-value">{roi.recoveryRate || '0%'}</span>
-          <span className="metric-sub">Target: &gt; 40%</span>
+          <span className="metric-sub">Confirmed payments ÷ amount at risk</span>
         </div>
         <div className="metric-card">
           <span className="metric-label">Revenue Still At Risk</span>
@@ -110,6 +111,8 @@ export default function ROIMetrics() {
           <span className="metric-sub">Unrecovered amount</span>
         </div>
       </div>
+
+      <RecoveryFunnel funnel={roi.funnel} />
 
       {/* Policy Gate Distribution */}
       <div style={{ marginBottom: '28px' }}>

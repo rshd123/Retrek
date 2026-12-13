@@ -114,7 +114,7 @@ export default function DashboardHome({ navigate }) {
           <span className="metric-value text-green">
             ₹{Number(totalRecovered).toLocaleString()}
           </span>
-          <span className="metric-sub">Recovered via smart links</span>
+          <span className="metric-sub">Confirmed payments only</span>
         </div>
 
         <div className="metric-card">
@@ -130,7 +130,7 @@ export default function DashboardHome({ navigate }) {
           <span className="metric-value">
             {recoveryRateDisplay}
           </span>
-          <span className="metric-sub">Target: &gt; 40%</span>
+          <span className="metric-sub">Confirmed ÷ at risk</span>
         </div>
 
         <div className="metric-card">

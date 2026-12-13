@@ -64,19 +64,23 @@ async function main() {
         "│"
     );
     console.log(
-      `│  • Auto-Executed Recovery     : ₹${metrics.auto_executed_revenue.toLocaleString("en-IN")}`.padEnd(83) +
+      `│  • Auto-Executed              : ₹${metrics.auto_executed_revenue.toLocaleString("en-IN")}`.padEnd(83) +
         "│"
     );
     console.log(
-      `│  • Human Swipe Approval Queue : ₹${metrics.human_approved_revenue.toLocaleString("en-IN")}`.padEnd(83) +
+      `│  • Sent for Human Approval    : ₹${metrics.human_approval_revenue.toLocaleString("en-IN")}`.padEnd(83) +
         "│"
     );
     console.log(
-      `│  • Total Recoverable Revenue  : ₹${metrics.recoverable_revenue.toLocaleString("en-IN")}`.padEnd(83) +
+      `│  • Stopped                    : ₹${metrics.stopped_revenue.toLocaleString("en-IN")}`.padEnd(83) +
         "│"
     );
     console.log(
-      `│  • Unsafe / Stopped Revenue   : ₹${metrics.stopped_revenue.toLocaleString("en-IN")}`.padEnd(83) +
+      `│  • Actioned (not yet paid)    : ₹${metrics.actioned_revenue.toLocaleString("en-IN")} (${metrics.actioned_rate_percent})`.padEnd(83) +
+        "│"
+    );
+    console.log(
+      `│  • Recovered (confirmed)      : ₹${metrics.recovered_revenue.toLocaleString("en-IN")} (${metrics.recovered_count} payments)`.padEnd(83) +
         "│"
     );
     console.log(

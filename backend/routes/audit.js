@@ -60,6 +60,17 @@ router.get(["/roi", "/dashboard/roi"], async (req, res) => {
     const stopped = auditLogs.filter((l) => l.gate_decision === "STOP_RULE").length;
     const linkSent = transactions.filter((tx) => tx.status === "LINK_SENT").length;
 
+    const stage = (statuses) => {
+      const rows = transactions.filter((tx) => statuses.includes(tx.status));
+      return { count: rows.length, amount: rows.reduce((sum, tx) => sum + (Number(tx.amount) || 0), 0) };
+    };
+    const funnel = {
+      at_risk: { count: totalTransactions, amount: totalAmount },
+      actioned: stage(["LINK_SENT", "LINK_FAILED", "PENDING_APPROVAL", "EXPIRED", "RECOVERED"]),
+      link_sent: stage(["LINK_SENT", "EXPIRED", "RECOVERED"]),
+      recovered: { count: recovered.length, amount: totalRecovered },
+    };
+
     res.json({
       success: true,
       data: {
@@ -73,6 +84,7 @@ router.get(["/roi", "/dashboard/roi"], async (req, res) => {
         stopped,
         linkSent,
         recoveredCount: recovered.length,
+        funnel,
       },
     });
   } catch (error) {

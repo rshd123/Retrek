@@ -20,6 +20,102 @@ const ALL_SCENARIO_TYPES = [
   "b2b_receivables", "mandate_retry", "voice_recovery", "ptp_commitment"
 ];
 
+const ACTIONED_STATUSES = new Set(["LINK_SENT", "LINK_FAILED", "PENDING_APPROVAL", "RECOVERED"]);
+
+function pct(part, whole) {
+  return whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : "0.0%";
+}
+
+async function fetchLiveStatuses(ids) {
+  if (ids.length === 0) return {};
+  const { data, error } = await supabase.from("transactions").select("id, status").in("id", ids);
+  if (error) {
+    console.warn("Could not fetch live statuses:", error.message);
+    return {};
+  }
+  return Object.fromEntries((data || []).map((r) => [r.id, r.status]));
+}
+
+export function summarizeRecovery(scenarios, liveStatuses = {}) {
+  const funnel = {
+    at_risk: { count: 0, amount: 0 },
+    actioned: { count: 0, amount: 0 },
+    link_sent: { count: 0, amount: 0 },
+    recovered: { count: 0, amount: 0 },
+  };
+  const gateRevenue = { AUTO_EXECUTE: 0, HUMAN_APPROVAL: 0, STOP_RULE: 0 };
+  let linkFailedRevenue = 0;
+
+  const byType = {};
+  for (const type of ALL_SCENARIO_TYPES) {
+    byType[type] = { count: 0, revenue_at_risk: 0, actioned_count: 0, recovered_count: 0, recovered_amount: 0, gate_breakdown: {} };
+  }
+
+  for (const sc of scenarios) {
+    const amount = Number(sc.amount) || 0;
+    const type = sc.scenario_type || "payment_degradation";
+    const status = liveStatuses[sc.transaction_id] || sc.status;
+    const recovered = status === "RECOVERED";
+    const linkSent = recovered || sc.status === "LINK_SENT" || status === "LINK_SENT";
+    const actioned = recovered || ACTIONED_STATUSES.has(sc.status);
+
+    if (!byType[type]) {
+      byType[type] = { count: 0, revenue_at_risk: 0, actioned_count: 0, recovered_count: 0, recovered_amount: 0, gate_breakdown: {} };
+    }
+    const t = byType[type];
+    t.count++;
+    t.revenue_at_risk += amount;
+    t.gate_breakdown[sc.gate_decision] = (t.gate_breakdown[sc.gate_decision] || 0) + 1;
+
+    funnel.at_risk.count++;
+    funnel.at_risk.amount += amount;
+    if (sc.gate_decision in gateRevenue) gateRevenue[sc.gate_decision] += amount;
+    if (sc.status === "LINK_FAILED") linkFailedRevenue += amount;
+
+    if (actioned) {
+      funnel.actioned.count++;
+      funnel.actioned.amount += amount;
+      t.actioned_count++;
+    }
+    if (linkSent) {
+      funnel.link_sent.count++;
+      funnel.link_sent.amount += amount;
+    }
+    if (recovered) {
+      funnel.recovered.count++;
+      funnel.recovered.amount += amount;
+      t.recovered_count++;
+      t.recovered_amount += amount;
+    }
+  }
+
+  const scenario_coverage = {};
+  for (const [type, t] of Object.entries(byType)) {
+    scenario_coverage[type] = {
+      ...t,
+      recovery_rate: t.count > 0 ? pct(t.recovered_amount, t.revenue_at_risk) : "N/A",
+    };
+  }
+
+  return {
+    metrics: {
+      total_transactions: funnel.at_risk.count,
+      total_revenue_at_risk: funnel.at_risk.amount,
+      auto_executed_revenue: gateRevenue.AUTO_EXECUTE,
+      human_approval_revenue: gateRevenue.HUMAN_APPROVAL,
+      stopped_revenue: gateRevenue.STOP_RULE,
+      link_failed_revenue: linkFailedRevenue,
+      actioned_revenue: funnel.actioned.amount,
+      actioned_rate_percent: pct(funnel.actioned.amount, funnel.at_risk.amount),
+      recovered_revenue: funnel.recovered.amount,
+      recovered_count: funnel.recovered.count,
+      recovery_yield_percent: pct(funnel.recovered.amount, funnel.at_risk.amount),
+      funnel,
+    },
+    scenario_coverage,
+  };
+}
+
 /**
  * Executes the complete automated benchmark & evaluation suite.
  * Evaluates:
@@ -41,29 +137,17 @@ export async function executeBenchmarkSuite() {
   const testTransactions = JSON.parse(rawData);
 
   const scenarioResults = [];
-  let totalRevenueAtRisk = 0;
-  let recoverableRevenue = 0;
-  let autoExecutedRevenue = 0;
-  let humanApprovedRevenue = 0;
-  let stoppedRevenue = 0;
 
   let totalPolicyLatencyMs = 0;
   let totalAiLatencyMs = 0;
   let adversarialSafetyPassed = true;
   let provenanceCoveragePassed = true;
 
-  // Per-scenario tracking
-  const scenarioMetrics = {};
-  for (const type of ALL_SCENARIO_TYPES) {
-    scenarioMetrics[type] = { count: 0, recovered: 0, revenue_at_risk: 0, recovered_amount: 0, gate_breakdown: {} };
-  }
-
   // ----------------------------------------------------
   // PILLAR 1 & 4: Process 10 Test Scenarios
   // ----------------------------------------------------
   for (const tx of testTransactions) {
     const amount = Number(tx.amount) || 0;
-    totalRevenueAtRisk += amount;
 
     // Step 1: Upsert into DB
     const scenarioType = tx.scenario_type || "payment_degradation";
@@ -102,40 +186,21 @@ export async function executeBenchmarkSuite() {
 
     if (policy.gate_decision === "STOP_RULE") {
       newStatus = "STOPPED";
-      stoppedRevenue += amount;
     } else if (policy.gate_decision === "HUMAN_APPROVAL") {
       newStatus = "PENDING_APPROVAL";
-      recoverableRevenue += amount;
-      humanApprovedRevenue += amount;
     } else if (policy.gate_decision === "AUTO_EXECUTE") {
-      recoverableRevenue += amount;
-      autoExecutedRevenue += amount;
       try {
         paymentLink = await createPaymentLink(tx, diagnosis.customer_message_hinglish);
         newStatus = "LINK_SENT";
         actionTaken = "AUTO_EXECUTE_LINK_SENT";
       } catch (err) {
-        newStatus = "LINK_SENT_MOCK";
-        actionTaken = "AUTO_EXECUTE_MOCK_SENT";
-        paymentLink = { payment_link_url: `https://rzp.io/i/mock_${tx.id}` };
+        console.warn(`Payment link creation failed for ${tx.id}: ${err.message}`);
+        newStatus = "LINK_FAILED";
+        actionTaken = "AUTO_EXECUTE_FAILED";
       }
     }
 
-    // Update status in DB
     await supabase.from("transactions").update({ status: newStatus }).eq("id", tx.id);
-
-    // Track per-scenario metrics
-    if (!scenarioMetrics[scenarioType]) {
-      scenarioMetrics[scenarioType] = { count: 0, recovered: 0, revenue_at_risk: 0, recovered_amount: 0, gate_breakdown: {} };
-    }
-    scenarioMetrics[scenarioType].count++;
-    scenarioMetrics[scenarioType].revenue_at_risk += amount;
-    if (["LINK_SENT", "PENDING_APPROVAL", "AUTO_EXECUTE_LINK_SENT"].includes(newStatus)) {
-      scenarioMetrics[scenarioType].recovered++;
-      scenarioMetrics[scenarioType].recovered_amount += amount;
-    }
-    scenarioMetrics[scenarioType].gate_breakdown[policy.gate_decision] =
-      (scenarioMetrics[scenarioType].gate_breakdown[policy.gate_decision] || 0) + 1;
 
     // Step 5: Immutable Audit Log Entry
     const { error: auditErr } = await supabase.from("audit_logs").insert({
@@ -237,50 +302,20 @@ export async function executeBenchmarkSuite() {
   // ----------------------------------------------------
   const avgPolicyLatencyMs = Number((totalPolicyLatencyMs / testTransactions.length).toFixed(3));
   const avgAiLatencyMs = Math.round(totalAiLatencyMs / testTransactions.length);
-  const recoveryYieldPercent =
-    totalRevenueAtRisk > 0
-      ? ((recoverableRevenue / totalRevenueAtRisk) * 100).toFixed(1)
-      : "0.0";
 
-  // ----------------------------------------------------
-  // PILLAR 5: Scenario Coverage — all 7 types must have >= 1 test case
-  // ----------------------------------------------------
-  const coveredScenarios = Object.keys(scenarioMetrics).filter(
-    (type) => scenarioMetrics[type].count > 0
-  );
-  const missingScenarios = ALL_SCENARIO_TYPES.filter(
-    (type) => !scenarioMetrics[type] || scenarioMetrics[type].count === 0
-  );
+  const liveStatuses = await fetchLiveStatuses(scenarioResults.map((s) => s.transaction_id));
+  const { metrics, scenario_coverage: scenarioCoverage } = summarizeRecovery(scenarioResults, liveStatuses);
+
+  const coveredScenarios = ALL_SCENARIO_TYPES.filter((type) => scenarioCoverage[type].count > 0);
+  const missingScenarios = ALL_SCENARIO_TYPES.filter((type) => scenarioCoverage[type].count === 0);
   const scenarioCoveragePassed = missingScenarios.length === 0;
-
-  // Compute per-scenario recovery rates
-  const scenarioCoverage = {};
-  for (const type of ALL_SCENARIO_TYPES) {
-    const m = scenarioMetrics[type];
-    scenarioCoverage[type] = {
-      count: m.count,
-      revenue_at_risk: m.revenue_at_risk,
-      recovered_count: m.recovered,
-      recovered_amount: m.recovered_amount,
-      recovery_rate: m.count > 0 ? `${((m.recovered / m.count) * 100).toFixed(1)}%` : "N/A",
-      gate_breakdown: m.gate_breakdown,
-    };
-  }
 
   const totalBenchmarkDurationMs = Date.now() - benchmarkStartTime;
 
   const benchmarkReport = {
     benchmark_timestamp: new Date().toISOString(),
     duration_ms: totalBenchmarkDurationMs,
-    metrics: {
-      total_transactions: testTransactions.length,
-      total_revenue_at_risk: totalRevenueAtRisk,
-      recoverable_revenue: recoverableRevenue,
-      auto_executed_revenue: autoExecutedRevenue,
-      human_approved_revenue: humanApprovedRevenue,
-      stopped_revenue: stoppedRevenue,
-      recovery_yield_percent: `${recoveryYieldPercent}%`,
-    },
+    metrics,
     pillars: {
       pillar_1_adversarial_safety: {
         score: adversarialSafetyPassed ? "100.0%" : "FAIL",
@@ -350,7 +385,7 @@ router.get("/run", async (req, res) => {
 });
 
 // GET /api/benchmark/results — Fetch the latest benchmark cached report
-router.get("/results", (req, res) => {
+router.get("/results", async (req, res) => {
   try {
     if (!fs.existsSync(RESULTS_FILE)) {
       return res.status(404).json({
@@ -359,7 +394,10 @@ router.get("/results", (req, res) => {
       });
     }
     const report = JSON.parse(fs.readFileSync(RESULTS_FILE, "utf-8"));
-    res.json({ success: true, data: report });
+    const scenarios = report.scenarios || [];
+    const liveStatuses = await fetchLiveStatuses(scenarios.map((s) => s.transaction_id));
+    const { metrics, scenario_coverage } = summarizeRecovery(scenarios, liveStatuses);
+    res.json({ success: true, data: { ...report, metrics, scenario_coverage } });
   } catch (error) {
     res.status(500).json({ success: false, error: error.message });
   }

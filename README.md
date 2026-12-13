@@ -320,7 +320,9 @@ Evaluates the 5 core pillars:
 2. **Webhook Idempotency & Deduplication** (100% Target)
 3. **Policy Engine Evaluation Latency** (<50ms Target)
 4. **Audit Provenance Coverage** (100% Target)
-5. **7-Scenario Coverage & Recovery Yield** (100% Target)
+5. **7-Scenario Coverage** (100% Target)
+
+Recovery yield is reported as a funnel (at risk → actioned → link sent → recovered). Only payments confirmed as `RECOVERED` count as recovered.
 
 Benchmark output is stored in `backend/data/benchmark_results.json`.
 

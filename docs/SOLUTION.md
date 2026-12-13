@@ -151,7 +151,7 @@ Rather than claiming qualitative success, Retrek is benchmarked using an automat
 | **Webhook Deduplication Rate** | **100%** | 0 double-counted recoveries during concurrency stress tests. |
 | **Policy Evaluation Latency** | **< 50 ms** | Deterministic rule engine executes with zero perceptible lag (< 5 ms). |
 | **Scenario Coverage (7 Types)** | **100% (7/7 Types)** | Validated recovery workflows for all 7 Razorpay failure directions. |
-| **End-to-End Recovery Conversion** | **> 65% on recoverable failures** | Measured recovery of genuine technical/soft decline revenue across batch. |
+| **End-to-End Recovery Conversion** | **Confirmed payments ÷ revenue at risk** | Only webhook-confirmed `RECOVERED` payments count. Links sent and approvals pending are reported separately in the recovery funnel. |
 
 ---
 

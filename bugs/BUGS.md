@@ -10,7 +10,7 @@ Ordered by likely impact on judging. Change ⬜ to ✅ when fixed.
 
 | Done | # | Bug | Fix | Severity |
 |:---:|:---:|-----|-----|:---:|
-| ⬜ | 1 | Recovery yield counts links / pending approvals as "recovered" | Count only webhook-verified `RECOVERED`; show sent → paid funnel | Critical |
+| ✅ | 1 | Recovery yield counts links / pending approvals as "recovered" | Count only webhook-verified `RECOVERED`; show sent → paid funnel | Critical |
 | ⬜ | 2 | Recovery messages never reach the customer | Absolute checkout URL + email sandbox / WhatsApp test / Outbox page | Critical |
 | ⬜ | 3 | Webhook HMAC verification is effectively disabled | Reject missing or bad signatures; use `timingSafeEqual` | Critical |
 | ⬜ | 4 | Unauthenticated `/confirm` can mark anything RECOVERED | Verify `razorpay_signature` or remove the endpoint | Critical |
@@ -38,6 +38,17 @@ Ordered by likely impact on judging. Change ⬜ to ✅ when fixed.
 - Report a funnel: `diagnosed → link_sent → paid`, plus recovered ₹.
 - Never substitute mock links in benchmark metrics; count failures as failures.
 - Run the batch through the simulated gateway + customer simulator, and compare against a naive "link everyone" baseline on the same seeded batch.
+
+**Done:**
+- `benchmark.js`: new `summarizeRecovery()` — only `RECOVERED` counts as recovered; links and approvals are reported as "actioned". `/results` re-reads live DB status, so payments made after a run show up.
+- `benchmark.js`: removed the fake `rzp.io/i/mock_*` fallback; a failed link is now `LINK_FAILED`.
+- `transactions.js` `/scenarios`: recovered = `RECOVERED` only (was `LINK_SENT`).
+- `audit.js` `/roi`: returns a `funnel` (at risk → actioned → link sent → recovered).
+- New `RecoveryFunnel` component on ROI and Benchmark pages; labels changed to "Confirmed payments only".
+- Docs: removed "> 65% yield" claims from README, BENCHMARK.md, SOLUTION.md.
+- Old 87% is now shown as **87% actioned / 0% recovered** until payments are confirmed.
+
+**Still depends on:** #3 and #4 (so `RECOVERED` can't be faked), #11 (DB column, so `LINK_SENT` status saves), #12 (simulator, to produce recovered payments in batch).
 
 ---
 

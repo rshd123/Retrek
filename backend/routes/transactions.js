@@ -267,11 +267,14 @@ router.get("/scenarios", async (req, res) => {
     for (const tx of transactions) {
       const type = tx.scenario_type || "payment_degradation";
       if (!scenarioMap[type]) {
-        scenarioMap[type] = { type, count: 0, total_amount: 0, recovered_count: 0, recovered_amount: 0 };
+        scenarioMap[type] = { type, count: 0, total_amount: 0, link_sent_count: 0, recovered_count: 0, recovered_amount: 0 };
       }
       scenarioMap[type].count++;
       scenarioMap[type].total_amount += Number(tx.amount) || 0;
-      if (["LINK_SENT", "PAID"].includes(tx.status)) {
+      if (tx.status === "LINK_SENT") {
+        scenarioMap[type].link_sent_count++;
+      }
+      if (tx.status === "RECOVERED") {
         scenarioMap[type].recovered_count++;
         scenarioMap[type].recovered_amount += Number(tx.amount) || 0;
       }

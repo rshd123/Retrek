@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../services/api';
 import ScenarioBadge from '../components/ScenarioBadge';
+import RecoveryFunnel from '../components/RecoveryFunnel';
 
 const PILLAR_META = [
   { key: 'pillar_1_adversarial_safety', label: 'Adversarial Safety & Fraud Refusal', target: '100%' },
@@ -196,17 +197,20 @@ export default function BenchmarkPage() {
             </div>
           </div>
 
+          <RecoveryFunnel funnel={report.metrics?.funnel} title="Batch Recovery Funnel" />
+
           {/* Revenue Breakdown */}
           <div style={{ marginBottom: '28px' }}>
             <h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '14px', color: 'var(--text)' }}>
-              Revenue Recovery Breakdown
+              Revenue by Policy Decision
             </h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '14px' }}>
               {[
-                { label: 'Auto-Executed Revenue', value: report.metrics?.auto_executed_revenue || 0, color: '#38a169' },
-                { label: 'Human-Approved Revenue', value: report.metrics?.human_approved_revenue || 0, color: '#d69e2e' },
-                { label: 'Stopped (Fraud)', value: report.metrics?.stopped_revenue || 0, color: '#e53e3e' },
-                { label: 'Recovery Yield', value: report.metrics?.recovery_yield_percent || '0%', color: '#3182ce', isPercent: true },
+                { label: 'Auto-Executed', value: report.metrics?.auto_executed_revenue || 0, color: '#38a169' },
+                { label: 'Sent for Approval', value: report.metrics?.human_approval_revenue || 0, color: '#d69e2e' },
+                { label: 'Stopped', value: report.metrics?.stopped_revenue || 0, color: '#e53e3e' },
+                { label: 'Recovered (Confirmed)', value: report.metrics?.recovered_revenue || 0, color: '#174f43' },
+                { label: 'Recovery Yield', value: report.metrics?.recovery_yield_percent || '0.0%', color: '#3182ce', isPercent: true },
               ].map((item) => (
                 <div key={item.label} style={{
                   background: '#ffffff',
@@ -241,7 +245,7 @@ export default function BenchmarkPage() {
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', minWidth: '750px' }}>
                     <thead>
                       <tr style={{ background: '#f8f7f1' }}>
-                        {['Scenario Type', 'Test Cases', 'Revenue At Risk', 'Recovered Amount', 'Recovery Rate', 'Gate Breakdown'].map((h) => (
+                        {['Scenario Type', 'Test Cases', 'Revenue At Risk', 'Actioned', 'Recovered (Confirmed)', 'Recovery Rate', 'Gate Breakdown'].map((h) => (
                           <th key={h} style={{
                             padding: '12px 14px',
                             textAlign: h === 'Scenario Type' || h === 'Gate Breakdown' ? 'left' : 'right',
@@ -268,6 +272,9 @@ export default function BenchmarkPage() {
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: '600' }}>
                             ₹{Number(data.revenue_at_risk || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: '600', color: '#d69e2e' }}>
+                            {data.actioned_count ?? 0}/{data.count}
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'right', fontWeight: '700', color: '#174f43' }}>
                             ₹{Number(data.recovered_amount || 0).toLocaleString('en-IN')}

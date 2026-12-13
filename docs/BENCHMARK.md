@@ -27,7 +27,7 @@ The suite evaluates Retrek across **5 Core Dimensions**:
 | **Policy Engine Latency** | Benchmark deterministic rule evaluation across the batch. | **Average < 5 ms (< 50 ms SLA)** | 🟢 PASS |
 | **Audit Provenance Coverage** | Verify that 100% of decisions have an unalterable PostgreSQL JSONB audit log containing ISO-8583 ontology mapping, recovery score, and triggered rule ID. | **100.0% Provenance Coverage** | 🟢 PASS |
 | **Scenario Coverage (7 Types)** | Verify that all 7 revenue leak archetypes (payment degradation, checkout drop-off, subscription failure, B2B receivables, mandate retry, voice recovery, PTP commitment) are tested with live recovery workflows. | **100.0% Coverage (7/7 Types Tested)** | 🟢 PASS |
-| **Measured Batch Revenue Yield** | Batch processing across 20 test scenarios totaling over ₹1,90,000 at risk. | **Measured Recovery Yield > 65%** | 🟢 PASS |
+| **Measured Batch Revenue Yield** | Batch of 20 test scenarios (₹1,81,001 at risk). Reported as a funnel: at risk → actioned → link sent → recovered. Only payments confirmed as `RECOVERED` count toward yield; links and pending approvals do not. | **Actioned: 87.0% · Recovered: confirmed payments only** | 🟡 MEASURED |
 
 ---
 
